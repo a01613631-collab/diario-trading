@@ -6,6 +6,8 @@ Los resultados NO se guardan: se calculan cada vez con estas funciones.
 from collections import defaultdict
 from datetime import datetime
 
+from .estructuras import top_k
+
 FORMATO_FECHA = "%Y-%m-%d %H:%M"
 # Monedas disponibles: MXN (local) + las 5 divisas más negociadas del mundo (encuesta BIS).
 # Las estadísticas siempre se separan por moneda; nunca se convierten entre sí.
@@ -130,6 +132,9 @@ def estadisticas(operaciones: list[dict]) -> dict:
         "r_promedio": round(sum(rs) / len(rs), 3) if rs else None,
         "sin_stop": sum(1 for op in operaciones if op.get("stop_inicial") is None),
         "por_activo": {k: round(v, 2) for k, v in sorted(por_activo.items())},
+        # Top-k con montículo: O(a log k) en lugar de ordenar los a activos
+        "mejores_activos": [{"ticker": t, "resultado": round(v, 2)} for t, v in top_k(por_activo.items(), 3) if v > 0],
+        "peores_activos": [{"ticker": t, "resultado": round(v, 2)} for t, v in top_k(por_activo.items(), 3, mayores=False) if v < 0],
         "por_dia": {d: round(por_dia[d], 2) for d in DIAS if d in por_dia},
         "por_emocion": {k: round(v, 2) for k, v in sorted(por_emocion.items())},
         "por_fecha": {k: {"resultado": round(v["resultado"], 2), "operaciones": v["operaciones"]}

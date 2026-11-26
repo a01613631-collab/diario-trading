@@ -3,9 +3,9 @@
 La IA NO detecta nada: solo redacta la explicación de lo que encuentra este módulo.
 """
 from bisect import bisect_left
-from statistics import median
 
 from .calculos import a_fecha, clasificar, esta_cerrada, resultado, riesgo_inicial
+from .estructuras import MedianaMovil
 
 # --- Valores iniciales (ajustables) ---
 MIN_OPERACIONES = 20          # menos de esto: "datos insuficientes"
@@ -72,19 +72,29 @@ def stop_en_contra(ops):
 
 
 def tamano_tras_perder(ops):
-    """Riesgo inicial > 1.5 × mediana de las 20 operaciones previas, justo después de una pérdida."""
+    """Riesgo inicial > 1.5 × mediana de las 20 operaciones previas, justo después de una pérdida.
+
+    Ventana deslizante: en cada paso entra la operación anterior y sale la que quedó 21 lugares atrás.
+    La mediana se mantiene con dos montículos (MedianaMovil): O(log w) por paso en lugar de
+    copiar y ordenar las w previas cada vez (O(w log w)). Total: O(n log w)."""
     ops = _ordenadas(ops)
+    riesgos = [riesgo_inicial(o) for o in ops]  # se calcula UNA vez por operación
+    ventana = MedianaMovil()
     casos, oportunidades = [], 0
     for i in range(1, len(ops)):
+        if riesgos[i - 1]:                          # entra la operación i-1
+            ventana.agregar(riesgos[i - 1])
+        sale = i - 1 - VENTANA_MEDIANA              # sale la que ya no está entre las 20 previas
+        if sale >= 0 and riesgos[sale]:
+            ventana.quitar(riesgos[sale])
         anterior, actual = ops[i - 1], ops[i]
         if clasificar(resultado(anterior)) != "perdedora":
             continue
-        riesgo = riesgo_inicial(actual)
-        previos = [r for r in (riesgo_inicial(o) for o in ops[max(0, i - VENTANA_MEDIANA):i]) if r]
-        if riesgo is None or len(previos) < 5:
+        riesgo = riesgos[i]
+        if riesgo is None or len(ventana) < 5:
             continue
         oportunidades += 1
-        base = median(previos)
+        base = ventana.mediana()
         if riesgo > FACTOR_TAMANO * base:
             casos.append({"ids": [anterior["id"], actual["id"]],
                           "detalle": f"riesgo {riesgo:.0f} vs. mediana {base:.0f}"})

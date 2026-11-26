@@ -42,6 +42,26 @@ function pintarMonedas() {
     `<input name="riesgo_max_${esc(m.codigo.toLowerCase())}" type="number" step="any" min="0" inputmode="decimal"></label>`).join("");
 }
 
+// ---------- Pila (LIFO) de acciones para "Deshacer": la última borrada es la primera en volver.
+class Pila {
+  constructor(limite = 10) { this.items = []; this.limite = limite; }
+  apilar(x) { this.items.push(x); if (this.items.length > this.limite) this.items.shift(); } // O(1) amortizado; se descarta la más vieja
+  desapilar() { return this.items.pop(); }                // O(1)
+  quitar(x) { const i = this.items.lastIndexOf(x); if (i >= 0) this.items.splice(i, 1); } // al deshacer desde su aviso
+  get tamano() { return this.items.length; }
+}
+const pilaDeshacer = new Pila(10);
+async function deshacerBorrado(item) {
+  if (!item) { toast("No hay nada que deshacer."); return; }
+  pilaDeshacer.quitar(item);
+  try {
+    await api("/api/operaciones/restaurar", { method: "POST", body: JSON.stringify({ operacion: item.operacion, notas: item.notas }) });
+    toast(`Operación #${item.operacion.id} (${item.operacion.ticker}) restaurada.` + (pilaDeshacer.tamano ? ` Quedan ${pilaDeshacer.tamano} por deshacer.` : ""), "ok");
+    if (pestanaActual() === "diario") cargarDiario([item.operacion.id]);
+    cargarResumen();
+  } catch (e) { toast("No se pudo restaurar: " + e.message, "error"); }
+}
+
 // ---------- Avisos flotantes (con acción opcional, p. ej. "Deshacer")
 function toast(texto, tipo = "", accion = null) {
   const t = document.createElement("div");
@@ -385,9 +405,11 @@ const estadoDiario = { f: "todas", dia: null, col: "entrada_fecha", dir: -1 };
 async function cargarDiario(resaltar = []) {
   const { tipo, moneda } = filtro();
   if (!ultimasOps.length) $("#tabla-ops tbody").innerHTML = Array(6).fill(`<tr class="fila-esq"><td colspan="9"><div class="esqueleto" style="height:18px"></div></td></tr>`).join("");
-  ultimasOps = await api(`/api/operaciones?${qs()}`);
+  const rango = ($("#desde").value ? `&desde=${$("#desde").value}` : "") + ($("#hasta").value ? `&hasta=${$("#hasta").value}` : "");
+  ultimasOps = await api(`/api/operaciones?${qs()}${rango}`);
   const abiertas = ultimasOps.filter((o) => o._resultado === null).length;
-  $("#resumen-diario").textContent = `${ultimasOps.length} operaciones ${tipo === "real" ? "reales" : "simuladas"} en ${moneda}` + (abiertas ? ` · ${abiertas} abiertas` : "");
+  $("#resumen-diario").textContent = `${ultimasOps.length} operaciones ${tipo === "real" ? "reales" : "simuladas"} en ${moneda}` + (abiertas ? ` · ${abiertas} abiertas` : "")
+    + (rango ? " · en el rango de fechas elegido" : "");
   pintarFiltros(); pintarTabla(resaltar);
 }
 const FILTROS = {
@@ -444,6 +466,7 @@ function pintarTabla(resaltar = []) {
   if (resaltar.length) document.getElementById("op-" + resaltar[0])?.scrollIntoView({ block: "center", behavior: suave() });
 }
 $("#buscar-op").addEventListener("input", () => pintarTabla());
+["#desde", "#hasta"].forEach((id) => $(id).addEventListener("change", () => cargarDiario()));
 $("#tabla-ops").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-a]"); if (!b) return;
   const op = ultimasOps.find((o) => o.id == b.dataset.id);
@@ -453,10 +476,8 @@ $("#tabla-ops").addEventListener("click", async (e) => {
   if (b.dataset.a === "borrar") {
     const fila = b.closest("tr"); fila.style.transition = "opacity .25s, transform .25s"; fila.style.opacity = "0"; fila.style.transform = "translateX(20px)";
     const borrado = await api(`/api/operaciones/${op.id}`, { method: "DELETE" });
-    toast(`Operación #${op.id} (${op.ticker}) borrada.`, "", { texto: "Deshacer", fn: async () => {
-      await api("/api/operaciones/restaurar", { method: "POST", body: JSON.stringify({ operacion: borrado.operacion, notas: borrado.notas }) });
-      toast("Operación restaurada.", "ok"); cargarDiario([op.id]); cargarResumen();
-    } });
+    pilaDeshacer.apilar(borrado);
+    toast(`Operación #${op.id} (${op.ticker}) borrada. Ctrl+Z para deshacer.`, "", { texto: "Deshacer", fn: () => deshacerBorrado(borrado) });
     setTimeout(() => { cargarDiario(); cargarResumen(); }, 250);
   }
 });
@@ -531,6 +552,8 @@ async function cargarPanel() {
   $$("#kpis .v").forEach((el, i) => contar(el, kpis[i][2], (v) => num(v, kpis[i][3]) ?? "—"));
   dibujarGraficas(e);
   pintarCalendario(e.por_fecha);
+  const lista = (xs) => xs.length ? `<ol>${xs.map((a) => `<li><b>${esc(a.ticker)}</b> <span class="${claseRes(a.resultado)}">${conSigno(a.resultado)}</span></li>`).join("")}</ol>` : `<p class="nota" style="font-size:12px">Ninguno</p>`;
+  $("#top-activos").innerHTML = `<div><h4>Mejores 3</h4>${lista(e.mejores_activos)}</div><div><h4>Peores 3</h4>${lista(e.peores_activos)}</div>`;
 }
 
 // Calendario de resultados (cada día por su resultado; intensidad según el tamaño relativo)
@@ -840,6 +863,11 @@ $("#dlg-bienvenida").addEventListener("click", async (e) => {
 
 // ======================================================================= ATAJOS DE TECLADO
 document.addEventListener("keydown", (e) => {
+  // Ctrl/Cmd + Z fuera de un campo de texto: deshace el último borrado (saca la cima de la pila)
+  if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z") && !e.shiftKey
+      && !e.target.closest("input, textarea, select, [contenteditable]") && !document.querySelector("dialog[open]")) {
+    e.preventDefault(); deshacerBorrado(pilaDeshacer.desapilar()); return;
+  }
   if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
   if (e.target.closest("input, textarea, select, [contenteditable]")) { if (e.key === "Escape") e.target.blur(); return; }
   const k = e.key;

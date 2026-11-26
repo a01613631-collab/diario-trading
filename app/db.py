@@ -119,6 +119,13 @@ MIGRACIONES = {
     COMMIT;
     PRAGMA foreign_keys = ON;
     """,
+    # v3: índices (árboles B). Sin índice, buscar una huella recorre toda la tabla: O(n).
+    # Con índice la búsqueda es O(log n). El índice compuesto sirve al filtro del diario
+    # (WHERE tipo = ? AND moneda = ? ORDER BY entrada_fecha): SQLite lo recorre ya ordenado.
+    3: """
+    CREATE INDEX IF NOT EXISTS idx_hallazgos_huella ON hallazgos_ia(huella);
+    CREATE INDEX IF NOT EXISTS idx_operaciones_grupo ON operaciones(tipo, moneda, entrada_fecha);
+    """,
 }
 
 

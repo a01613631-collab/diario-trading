@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError, field_validator, model_validator
 
-from . import calculos, csv_io, db, ia, patrones, sintetico
+from . import calculos, csv_io, db, estructuras, ia, patrones, sintetico
 
 ESTATICOS = Path(__file__).resolve().parent.parent / "static"
 ARCHIVO_EJEMPLOS = Path(__file__).resolve().parent.parent / "ejemplos" / "operaciones_ejemplo.csv"
@@ -184,8 +184,14 @@ def _insertar(con, datos: dict) -> int:
 # ------------------------------------------------------------------ Operaciones (RF1, RF2)
 
 @app.get("/api/operaciones")
-def listar(tipo: Optional[str] = None, moneda: Optional[str] = None):
+def listar(tipo: Optional[str] = None, moneda: Optional[str] = None,
+           desde: Optional[str] = None, hasta: Optional[str] = None):
     ops = _operaciones(tipo, moneda)
+    if desde or hasta:
+        # Rango por fecha de entrada con dos búsquedas binarias sobre la lista ordenada: O(log n)
+        ordenadas = ops[::-1]  # _operaciones las trae de la más nueva a la más vieja
+        ops = estructuras.rango(ordenadas, (desde or "0000-00-00")[:10], (hasta or "9999-12-31")[:10] + " 23:59",
+                                clave=lambda o: o["entrada_fecha"])[::-1]
     if tipo and moneda:  # dentro de un grupo, marca si cada operación cerrada siguió el plan
         revision = patrones.revisar(ops, _ajustes())
         for op in ops:

@@ -73,6 +73,18 @@ pon en tu plan un riesgo máximo de **600 MXN** y **40 USD**. Importarlo dos vec
 
 Se reporta si aparece ≥ 3 veces y en ≥ 20% de los casos posibles; con menos de 20 operaciones cerradas: "datos insuficientes".
 
+## Estructuras de datos
+
+`app/estructuras.py` reúne las estructuras del detector y el panel: mediana en ventana deslizante con dos
+montículos (`MedianaMovil`), top-k con montículo y rango por fechas con búsqueda binaria. La migración 3 agrega
+índices (árboles B) para la caché de la IA y el filtro del diario. En el diario, `Ctrl+Z` deshace borrados (pila de hasta 10).
+
+Para medir el antes y el después de cada mejora:
+
+```bash
+python -m benchmarks.estructuras
+```
+
 ## Pruebas
 
 ```bash

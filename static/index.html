@@ -210,6 +210,9 @@
         <button data-f="sin_stop" aria-pressed="false">Sin stop</button>
         <button data-f="fuera_plan" aria-pressed="false">Fuera de mi plan</button>
         <span id="filtro-dia" class="chip-dia" hidden></span>
+        <span class="rango-fechas" title="Rango por fecha de entrada (búsqueda binaria en el servidor)">
+          <label>Desde<input type="date" id="desde"></label><label>Hasta<input type="date" id="hasta"></label>
+        </span>
       </div>
       <div class="tabla-scroll"><table id="tabla-ops">
         <thead><tr>
@@ -230,7 +233,7 @@
             <div class="leyenda-cal"><span>Pérdida</span><i style="--c:var(--pierde-marca);--a:90%"></i><i style="--c:var(--pierde-marca);--a:45%"></i><i class="neutro"></i><i style="--c:var(--gana-marca);--a:45%"></i><i style="--c:var(--gana-marca);--a:90%"></i><span>Ganancia</span></div></div>
           <div id="calendario" class="calendario"></div>
         </div>
-        <div class="tarjeta escalon" style="--i:4"><h3>Resultado por activo</h3><p class="sub">Arriba de cero: ganancia · abajo: pérdida</p><canvas id="g-activo" aria-label="Resultado por activo"></canvas></div>
+        <div class="tarjeta escalon" style="--i:4"><h3>Resultado por activo</h3><p class="sub">Arriba de cero: ganancia · abajo: pérdida</p><canvas id="g-activo" aria-label="Resultado por activo"></canvas><div class="top-activos" id="top-activos"></div></div>
         <div class="tarjeta escalon" style="--i:5"><h3>Resultado por día de la semana</h3><p class="sub">Según el día en que entraste</p><canvas id="g-dia" aria-label="Resultado por día"></canvas></div>
         <div class="tarjeta grande escalon" style="--i:6"><h3>Resultado por emoción al entrar</h3><p class="sub">¿Con qué emoción te va mejor?</p><canvas id="g-emocion" aria-label="Resultado por emoción"></canvas></div>
       </div>
@@ -359,6 +362,7 @@
       <dt><kbd>1</kbd> … <kbd>7</kbd></dt><dd>Ir a cada pestaña</dd>
       <dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>Guardar el formulario</dd>
       <dt><kbd>T</kbd></dt><dd>Cambiar tema claro / oscuro</dd>
+      <dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Deshacer el último borrado (hasta 10)</dd>
       <dt><kbd>?</kbd></dt><dd>Mostrar esta ayuda</dd>
       <dt><kbd>Esc</kbd></dt><dd>Cerrar ventanas</dd>
     </dl>
